@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Cube Dash Levels</title>
+<style>
+body{margin:0;background:#080808;font-family:Arial;overflow:hidden}
+canvas{display:block}
+.screen{
+ position:fixed;top:0;left:0;width:100%;height:100%;
+ display:flex;flex-direction:column;
+ align-items:center;justify-content:center;
+ color:#00ffff
+}
+button{
+ padding:15px 40px;font-size:20px;
+ background:#00ffff;border:none;
+ border-radius:8px;cursor:pointer
+}
+#ui{
+ position:fixed;top:10px;left:10px;
+ color:#00ffff;font-size:18px
+}
+</style>
+</head>
+
+<body>
+
+<div id="home" class="screen">
+<h1>🚀 CUBE DASH</h1>
+<p>10 Levels Mode</p>
+<button onclick="startGame()">PLAY</button>
+</div>
+
+<div id="ui" style="display:none">
+Level: <span id="lvl">1</span> |
+Coins: <span id="coins">0</span>
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+canvas.width=innerWidth;
+canvas.height=innerHeight;
+
+let level=1,coins=0,gameRunning=false;
+let speed=4;
+let dying=false;
+let deathTimer=0;
+
+const player={
+ x:120,y:0,size:40,yVel:0,onGround:false
+};
+
+const gravity=0.9,jumpPower=18;
+let spikes=[],platforms=[],coinsArr=[];
+
+const levels=[
+ {spikes:[400,700],platforms:[],coins:[500]},
+ {spikes:[350,650,900],platforms:[{x:600,y:300}],coins:[750]},
+ {spikes:[300,600,800],platforms:[{x:500,y:250}],coins:[550]},
+ {spikes:[400,550,700,900],platforms:[{x:650,y:260}],coins:[750]},
+ {spikes:[300,500,700,900],platforms:[{x:450,y:300}],coins:[600]},
+ {spikes:[350,600,850],platforms:[{x:500,y:260}],coins:[650]},
+ {spikes:[300,450,600,750,900],platforms:[],coins:[550]},
+ {spikes:[400,700,1000],platforms:[{x:600,y:240}],coins:[820]},
+ {spikes:[350,550,750,950],platforms:[{x:500,y:260}],coins:[600]},
+ {spikes:[400,600,800,1000],platforms:[{x:650,y:230}],coins:[750]}
+];
+
+function loadLevel(){
+ spikes=[];platforms=[];coinsArr=[];
+ const l=levels[level-1];
+
+ l.spikes.forEach(x=>{
+  spikes.push({x,y:canvas.height-60,size:40,broken:false});
+ });
+ l.platforms.forEach(p=>{
+  platforms.push({x:p.x,y:p.y,w:120,h:15});
+ });
+ l.coins.forEach(x=>{
+  coinsArr.push({x,y:canvas.height-160,r:10});
+ });
+
+ player.x=120;
+ player.y=canvas.height-100;
+ player.yVel=0;
+ dying=false;
+ deathTimer=0;
+ document.getElementById("lvl").innerText=level;
+}
+
+function startGame(){
+ document.getElementById("home").style.display="none";
+ document.getElementById("ui").style.display="block";
+ gameRunning=true;
+ level=1;coins=0;
+ loadLevel();
+ loop();
+}
+
+addEventListener("keydown",e=>{
+ if(e.code==="Space"&&player.onGround&&!dying){
+  player.yVel=-jumpPower;
+  player.onGround=false;
+ }
+});
+
+function loop(){
+ if(!gameRunning)return;
+ requestAnimationFrame(loop);
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+
+ // ground
+ ctx.fillStyle="#222";
+ ctx.fillRect(0,canvas.height-60,canvas.width,60);
+
+ // MOVE PLAYER AUTO
+ if(!dying) player.x+=speed;
+
+ // physics
+ player.yVel+=gravity;
+ player.y+=player.yVel;
+
+ if(player.y+player.size>=canvas.height-60){
+  player.y=canvas.height-60-player.size;
+  player.yVel=0;
+  player.onGround=true;
+ }
+
+ // player
+ drawPlayer();
+
+ // spikes
+ spikes.forEach(s=>{
+  if(!s.broken) drawSpike(s);
+
+  const tipY=s.y-s.size+6;
+  const pBottom=player.y+player.size;
+
+  if(
+   !dying && !s.broken &&
+   player.x+player.size>s.x+12 &&
+   player.x<s.x+s.size-12 &&
+   pBottom>tipY && pBottom<s.y-8
+  ){
+   dying=true;
+   s.broken=true; // SPIKE BREAK
+  }
+ });
+
+ // death animation
+ if(dying){
+  deathTimer++;
+  if(deathTimer>40){
+   alert("💀 Game Over");
+   location.reload();
+  }
+ }
+
+ // platforms
+ platforms.forEach(p=>{
+  drawPlatform(p);
+  if(
+   player.x+player.size>p.x &&
+   player.x<p.x+p.w &&
+   player.y+player.size>p.y &&
+   player.y+player.size<p.y+20 &&
+   player.yVel>=0
+  ){
+   player.y=p.y-player.size;
+   player.yVel=0;
+   player.onGround=true;
+  }
+ });
+
+ // coins
+ coinsArr.forEach(c=>{
+  drawCoin(c);
+  if(
+   player.x+player.size>c.x-c.r &&
+   player.x<c.x+c.r &&
+   player.y+player.size>c.y-c.r &&
+   player.y<c.y+c.r
+  ){
+   coins++;c.dead=true;
+   document.getElementById("coins").innerText=coins;
+  }
+ });
+ coinsArr=coinsArr.filter(c=>!c.dead);
+
+ // level end
+ if(player.x>canvas.width-40 && !dying){
+  level++;
+  if(level>10){
+   alert("🎉 YOU COMPLETED ALL LEVELS!");
+   location.reload();
+  }else loadLevel();
+ }
+}
+
+function drawPlayer(){
+ ctx.fillStyle="#00ffff";
+ ctx.fillRect(player.x,player.y,40,40);
+ ctx.fillStyle="#000";
+ ctx.beginPath();
+ ctx.arc(player.x+13,player.y+15,3,0,Math.PI*2);
+ ctx.arc(player.x+27,player.y+15,3,0,Math.PI*2);
+ ctx.fill();
+ ctx.beginPath();
+ ctx.arc(player.x+20,player.y+25,8,0,Math.PI);
+ ctx.stroke();
+}
+
+function drawSpike(s){
+ ctx.fillStyle="#ff0055";
+ ctx.beginPath();
+ ctx.moveTo(s.x,s.y);
+ ctx.lineTo(s.x+s.size/2,s.y-s.size);
+ ctx.lineTo(s.x+s.size,s.y);
+ ctx.fill();
+}
+
+function drawPlatform(p){
+ ctx.fillStyle="#555";
+ ctx.fillRect(p.x,p.y,p.w,p.h);
+}
+
+function drawCoin(c){
+ ctx.fillStyle="#ffd700";
+ ctx.beginPath();
+ ctx.arc(c.x,c.y,c.r,0,Math.PI*2);
+ ctx.fill();
+}
+</script>
+</body>
+</html>
